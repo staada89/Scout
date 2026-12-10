@@ -1,0 +1,10 @@
+
+{
+  "name": "Rauchtown Scout",
+  "short_name": "Rauchtown",
+  "start_url": "./rauchtown-scout.html",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0d120f",
+  "theme_color": "#111714"
+}
