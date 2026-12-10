@@ -1,5 +1,5 @@
 
-const CACHE = 'rauchtown-scout-shell-v12';
+const CACHE = 'rauchtown-scout-shell-v13';
 const SHELL = [
   './rauchtown-scout.html',
   './manifest.webmanifest',
