@@ -9,7 +9,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="theme-color" content="#111714" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <title>Rauchtown Scout v1.2 — Central PA</title>
+  <title>Rauchtown Scout v1.3 — Central PA</title>
 
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
@@ -126,7 +126,6 @@
       color: var(--muted); margin: 5px 0 3px; border-top: 1px solid rgba(255,255,255,0.09); padding-top: 4px;
     }
 
-    /* Right Quick Rail (8 compact buttons) */
     .quick-rail {
       position: fixed; right: 10px; bottom: calc(14px + var(--safe-bottom)); z-index: 600;
       display: flex; flex-direction: column; gap: 4px;
@@ -181,6 +180,7 @@
     .mini-btn.primary { background: var(--accent); border-color: transparent; color: #fff; }
     .mini-btn.green { background: var(--accent-2); border-color: transparent; color: #fff; }
     .mini-btn.purple { background: #7e22ce; border-color: #a855f7; color: #fff; }
+    .mini-btn.blue { background: #1d4ed8; border-color: #3b82f6; color: #fff; }
 
     .sidecar-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.48); z-index: 790; display: none; }
     .sidecar-backdrop.open { display: block; }
@@ -373,6 +373,10 @@
 
     .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
 
+    details.cloud-box summary {
+      cursor: pointer; font-size: 12px; font-weight: 600; color: var(--cyan); padding: 4px 2px;
+    }
+
     .toast {
       position: fixed; top: calc(58px + var(--safe-top)); left: 50%; transform: translateX(-50%);
       z-index: 980; background: rgba(16,22,19,0.96); border: 1px solid var(--accent);
@@ -447,7 +451,7 @@
     </div>
   </div>
 
-  <!-- Right Thumb Rail (Includes 1-Tap LiDAR Quick Toggle) -->
+  <!-- Right Thumb Rail -->
   <div class="quick-rail">
     <button class="rail-btn" id="btnLocate" title="Center GPS">⌖<span class="lbl">GPS</span></button>
     <button class="rail-btn" id="btnWaypoint" title="Drop Waypoint">📍<span class="lbl">PIN</span></button>
@@ -514,7 +518,7 @@
   <aside class="sidecar" id="sidecar">
     <div class="sidecar-header">
       <div>
-        <div class="sidecar-title">Rauchtown Scout <span style="color:var(--accent);font-size:12px;">v1.2</span></div>
+        <div class="sidecar-title">Rauchtown Scout <span style="color:var(--accent);font-size:12px;">v1.3</span></div>
         <div class="sidecar-sub" id="centerCoordSub">41.1229, -77.2361 • Central PA</div>
         <div class="sidecar-sub" id="satDateSub" style="color:#86efac;"></div>
       </div>
@@ -522,6 +526,36 @@
     </div>
 
     <div class="sidecar-body">
+      <!-- Sync Desktop <-> Android -->
+      <div>
+        <div class="sec-title">🔄 Sync Desktop ↔ Android</div>
+        <div class="card-box">
+          <div style="font-size:11.5px;color:var(--muted);padding:2px 4px 4px;">
+            Transfers all waypoints, photos, trails &amp; cover without overwriting new data on either device.
+          </div>
+          <div class="btn-row">
+            <button class="mini-btn green" id="btnExportSync">⬇ Sync File</button>
+            <button class="mini-btn primary" id="btnImportSync">⬆ Merge Sync</button>
+          </div>
+          <input type="file" id="syncFileInput" accept=".json" style="display:none;" />
+
+          <details class="cloud-box" style="margin-top:6px;border-top:1px solid rgba(255,255,255,0.08);padding-top:5px;">
+            <summary>☁️ Wireless Cloud Sync (via GitHub)</summary>
+            <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px;">
+              <div style="font-size:11px;color:var(--muted);line-height:1.35;">
+                Paste a GitHub token (with <strong>gist</strong> permission) once on desktop &amp; phone to sync wirelessly in 1 tap:
+              </div>
+              <input class="field" id="ghTokenInput" type="password" placeholder="GitHub Token (ghp_...)" style="padding:7px 9px;font-size:12px;" />
+              <div class="btn-row">
+                <button class="mini-btn blue" id="btnCloudSync">☁️ Sync Now</button>
+                <button class="mini-btn" id="btnSaveToken">Save Token</button>
+              </div>
+              <div id="cloudSyncStatus" style="font-size:11px;color:var(--muted);"></div>
+            </div>
+          </details>
+        </div>
+      </div>
+
       <!-- Base Layers -->
       <div>
         <div class="sec-title">Base Map & Dated Satellite (z22)</div>
@@ -696,7 +730,7 @@
 
       <!-- GPX / GeoJSON -->
       <div>
-        <div class="sec-title">GPX & GeoJSON Data</div>
+        <div class="sec-title">GPX & GeoJSON (OnX / Gaia)</div>
         <div class="card-box">
           <div class="btn-row">
             <button class="mini-btn" id="btnExpGpx">⬇ Export GPX</button>
@@ -894,12 +928,14 @@
     const STORE_WP = 'rt_scout_waypoints_v1';
     const STORE_TR = 'rt_scout_tracks_v1';
     const STORE_COVER = 'rt_scout_cover_v1';
-    const STORE_PREF = 'rt_scout_prefs_v12';
+    const STORE_PREF = 'rt_scout_prefs_v13';
     const STORE_WIND = 'rt_scout_wind_v1';
+    const STORE_CLOUD = 'rt_scout_cloud_v1';
 
     let waypoints = JSON.parse(localStorage.getItem(STORE_WP) || '[]');
     let tracks = JSON.parse(localStorage.getItem(STORE_TR) || '[]');
     let groundCovers = JSON.parse(localStorage.getItem(STORE_COVER) || '[]');
+    let cloudCfg = JSON.parse(localStorage.getItem(STORE_CLOUD) || '{"token":"","gistId":""}');
     let prefs = Object.assign({
       basemap: 'hybrid',
       hybridSatSource: 'esri_sat',
@@ -1611,6 +1647,7 @@
     document.getElementById('chkAutoCache').checked = prefs.autoCache;
     document.getElementById('windTimeSlot').value = prefs.windSlot;
     document.getElementById('manualWindDeg').value = prefs.manualWindDeg;
+    if (cloudCfg.token) document.getElementById('ghTokenInput').value = cloudCfg.token;
     syncOverlays();
     refreshCacheStats();
     queryEsriCaptureDate();
@@ -2105,6 +2142,7 @@
           wp.name = nameInput || selectedCat.label; wp.note = noteInput;
           wp.cat = selectedCat.cat; wp.icon = selectedCat.icon; wp.tag = selectedCat.tag || '';
           wp.color = selectedCat.color; wp.photos = photoIds;
+          wp.updated = new Date().toISOString();
         }
       } else {
         let lat, lng;
@@ -2112,10 +2150,12 @@
           if (!currentGps) { showToast('Waiting for GPS lock… or use Crosshair.'); ensureGpsWatch(); return; }
           lat = currentGps.lat; lng = currentGps.lng;
         } else { const c = map.getCenter(); lat = c.lat; lng = c.lng; }
+        const nowIso = new Date().toISOString();
         waypoints.unshift({
-          id: Date.now().toString(36), name: nameInput || selectedCat.label, note: noteInput,
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2,5),
+          name: nameInput || selectedCat.label, note: noteInput,
           cat: selectedCat.cat, icon: selectedCat.icon, tag: selectedCat.tag || '', color: selectedCat.color,
-          lat, lng, photos: photoIds, created: new Date().toISOString()
+          lat, lng, photos: photoIds, created: nowIso, updated: nowIso
         });
       }
       saveWaypoints(); renderWaypoints(); wpModal.classList.remove('open'); showToast('Waypoint saved!');
@@ -2372,7 +2412,7 @@
       if (activeTrackPts.length >= 2) {
         const d = new Date();
         tracks.unshift({
-          id: Date.now().toString(36), trackType: activeTrackType.key,
+          id: Date.now().toString(36) + Math.random().toString(36).slice(2,5), trackType: activeTrackType.key,
           name: `${activeTrackType.label} ${d.toLocaleDateString()} ${d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}`,
           distM: activeTrackDistM, points: activeTrackPts, visible: true
         });
@@ -2414,7 +2454,7 @@
     }
 
     // =========================================================
-    // 13. ON-DEVICE SCOUTING AI (TERRAIN, STAND GRADER, HOT ZONES & TRAVEL AI)
+    // 13. ON-DEVICE SCOUTING AI
     // =========================================================
     const aiLayerGroup = L.layerGroup().addTo(map);
     const aiModal = document.getElementById('aiModal');
@@ -2902,7 +2942,200 @@
     renderAiTerrainList(); renderAiHotList(); renderAiTravelList();
 
     // =========================================================
-    // 14. GPX & GEOJSON EXPORT / IMPORT
+    // 14. DESKTOP <-> ANDROID SYNC (FILE & CLOUD GIST MERGE)
+    // =========================================================
+    function blobToDataUrl(blob) {
+      return new Promise((res) => {
+        const r = new FileReader();
+        r.onload = () => res(r.result);
+        r.readAsDataURL(blob);
+      });
+    }
+    function dataUrlToBlob(dataUrl) {
+      const [hdr, b64] = dataUrl.split(',');
+      const mime = (hdr.match(/:(.*?);/) || [])[1] || 'image/jpeg';
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return new Blob([arr], { type: mime });
+    }
+
+    async function buildSyncPayload() {
+      const photosObj = {};
+      try {
+        const db = await getDB();
+        const recs = await new Promise((res) => {
+          const req = db.transaction('photos', 'readonly').objectStore('photos').getAll();
+          req.onsuccess = () => res(req.result || []);
+          req.onerror = () => res([]);
+        });
+        for (const r of recs) {
+          if (r.id && r.blob) photosObj[r.id] = await blobToDataUrl(r.blob);
+        }
+      } catch {}
+      return {
+        app: 'RauchtownScout',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        waypoints,
+        tracks,
+        groundCovers,
+        photos: photosObj
+      };
+    }
+
+    async function mergeSyncPayload(data) {
+      if (!data || !Array.isArray(data.waypoints)) throw new Error('Invalid sync data');
+      let addedWp = 0, addedTr = 0, addedGc = 0, addedPh = 0;
+
+      // Merge Photos
+      if (data.photos && typeof data.photos === 'object') {
+        for (const [pid, dataUrl] of Object.entries(data.photos)) {
+          const existing = await dbGet('photos', pid);
+          if (!existing && typeof dataUrl === 'string' && dataUrl.startsWith('data:')) {
+            await dbPut('photos', { id: pid, blob: dataUrlToBlob(dataUrl) });
+            addedPh++;
+          }
+        }
+      }
+
+      // Merge Waypoints (by id, keep newer if edited)
+      const wpMap = new Map(waypoints.map(w => [w.id, w]));
+      for (const inWp of data.waypoints) {
+        if (!inWp || !inWp.id) continue;
+        const cur = wpMap.get(inWp.id);
+        if (!cur) {
+          wpMap.set(inWp.id, inWp);
+          addedWp++;
+        } else {
+          const curTs = new Date(cur.updated || cur.created || 0).getTime();
+          const inTs  = new Date(inWp.updated || inWp.created || 0).getTime();
+          if (inTs > curTs) {
+            const mergedPhotos = Array.from(new Set([...(cur.photos || []), ...(inWp.photos || [])]));
+            wpMap.set(inWp.id, { ...inWp, photos: mergedPhotos });
+          }
+        }
+      }
+      waypoints = Array.from(wpMap.values()).sort((a, b) => new Date(b.created || 0) - new Date(a.created || 0));
+
+      // Merge Tracks
+      const trMap = new Map(tracks.map(t => [t.id, t]));
+      for (const inTr of (data.tracks || [])) {
+        if (inTr && inTr.id && !trMap.has(inTr.id)) { trMap.set(inTr.id, inTr); addedTr++; }
+      }
+      tracks = Array.from(trMap.values());
+
+      // Merge Ground Covers
+      const gcMap = new Map(groundCovers.map(g => [g.id, g]));
+      for (const inGc of (data.groundCovers || [])) {
+        if (inGc && inGc.id && !gcMap.has(inGc.id)) { gcMap.set(inGc.id, inGc); addedGc++; }
+      }
+      groundCovers = Array.from(gcMap.values());
+
+      saveWaypoints(); saveTracks(); saveGroundCovers();
+      renderWaypoints(); renderTracks(); renderGroundCover();
+      return { addedWp, addedTr, addedGc, addedPh };
+    }
+
+    document.getElementById('btnExportSync').onclick = async () => {
+      showToast('Packaging waypoints & photos…', 2000);
+      const payload = await buildSyncPayload();
+      downloadText(`rauchtown-sync-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(payload), 'application/json');
+      showToast('Sync file downloaded!');
+    };
+
+    document.getElementById('btnImportSync').onclick = () => document.getElementById('syncFileInput').click();
+    document.getElementById('syncFileInput').onchange = async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        const stats = await mergeSyncPayload(data);
+        showToast(`Synced! +${stats.addedWp} pins, +${stats.addedTr} trails, +${stats.addedGc} cover, +${stats.addedPh} photos`, 3500);
+      } catch {
+        showToast('Invalid sync file.');
+      }
+      e.target.value = '';
+    };
+
+    // Optional Wireless GitHub Gist Cloud Sync
+    document.getElementById('btnSaveToken').onclick = () => {
+      cloudCfg.token = document.getElementById('ghTokenInput').value.trim();
+      localStorage.setItem(STORE_CLOUD, JSON.stringify(cloudCfg));
+      document.getElementById('cloudSyncStatus').textContent = cloudCfg.token ? 'Token saved on this device.' : 'Token cleared.';
+    };
+
+    document.getElementById('btnCloudSync').onclick = async () => {
+      const token = document.getElementById('ghTokenInput').value.trim() || cloudCfg.token;
+      if (!token) { showToast('Paste a GitHub token (with gist scope) first.'); return; }
+      if (!navigator.onLine) { showToast('You are offline — connect to sync.'); return; }
+      cloudCfg.token = token;
+      localStorage.setItem(STORE_CLOUD, JSON.stringify(cloudCfg));
+
+      const statusEl = document.getElementById('cloudSyncStatus');
+      const btn = document.getElementById('btnCloudSync');
+      btn.disabled = true;
+      statusEl.textContent = 'Connecting to GitHub Gist…';
+
+      const hdrs = { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json', 'Content-Type': 'application/json' };
+      try {
+        let gistId = cloudCfg.gistId;
+        if (!gistId) {
+          const listRes = await fetch('https://api.github.com/gists?per_page=30', { headers: hdrs });
+          if (!listRes.ok) throw new Error('Token rejected (' + listRes.status + ')');
+          const gists = await listRes.json();
+          const found = gists.find(g => g.files && g.files['rauchtown-scout-sync.json']);
+          if (found) gistId = found.id;
+        }
+
+        let stats = { addedWp: 0, addedTr: 0, addedGc: 0, addedPh: 0 };
+        if (gistId) {
+          statusEl.textContent = 'Pulling & merging cloud data…';
+          const getRes = await fetch(`https://api.github.com/gists/${gistId}`, { headers: hdrs });
+          if (!getRes.ok) throw new Error('Could not read Gist');
+          const gist = await getRes.json();
+          const fileObj = gist.files && gist.files['rauchtown-scout-sync.json'];
+          if (fileObj && fileObj.content) {
+            const remoteData = fileObj.truncated && fileObj.raw_url
+              ? await (await fetch(fileObj.raw_url)).json()
+              : JSON.parse(fileObj.content);
+            stats = await mergeSyncPayload(remoteData);
+          }
+          statusEl.textContent = 'Pushing merged data to cloud…';
+          const mergedPayload = await buildSyncPayload();
+          const patchRes = await fetch(`https://api.github.com/gists/${gistId}`, {
+            method: 'PATCH', headers: hdrs,
+            body: JSON.stringify({ files: { 'rauchtown-scout-sync.json': { content: JSON.stringify(mergedPayload) } } })
+          });
+          if (!patchRes.ok) throw new Error('Upload failed');
+        } else {
+          statusEl.textContent = 'Creating private cloud sync Gist…';
+          const payload = await buildSyncPayload();
+          const createRes = await fetch('https://api.github.com/gists', {
+            method: 'POST', headers: hdrs,
+            body: JSON.stringify({
+              description: 'Rauchtown Scout Sync Data',
+              public: false,
+              files: { 'rauchtown-scout-sync.json': { content: JSON.stringify(payload) } }
+            })
+          });
+          if (!createRes.ok) throw new Error('Create Gist failed (' + createRes.status + ')');
+          const created = await createRes.json();
+          gistId = created.id;
+        }
+
+        cloudCfg.gistId = gistId;
+        localStorage.setItem(STORE_CLOUD, JSON.stringify(cloudCfg));
+        statusEl.textContent = `Synced! (+${stats.addedWp} pins, +${stats.addedTr} trails, +${stats.addedPh} photos)`;
+        showToast('Cloud sync complete!');
+      } catch (err) {
+        statusEl.textContent = 'Sync error: ' + err.message;
+        showToast('Cloud sync failed — check token.');
+      }
+      btn.disabled = false;
+    };
+
+    // =========================================================
+    // 15. GPX & GEOJSON EXPORT / IMPORT
     // =========================================================
     function downloadText(filename, text, mime) {
       const blob = new Blob([text], { type: mime });
@@ -2988,7 +3221,7 @@
             if (f.geometry.type === 'Point') {
               const [lng, lat] = f.geometry.coordinates;
               const c = CATEGORIES.find(x => x.cat === p.cat) || CATEGORIES[0];
-              waypoints.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2,5), name: p.name || 'Imported Pin', note: p.note || '', cat: c.cat, icon: c.icon, tag: p.tag || c.tag || '', color: p.color || c.color, lat, lng, photos: [], created: p.created || new Date().toISOString() });
+              waypoints.unshift({ id: Date.now().toString(36) + Math.random().toString(36).slice(2,5), name: p.name || 'Imported Pin', note: p.note || '', cat: c.cat, icon: p.icon || c.icon, tag: p.tag || c.tag || '', color: p.color || c.color, lat, lng, photos: [], created: p.created || new Date().toISOString() });
               addedPins++;
             } else if (f.geometry.type === 'LineString') {
               const pts = f.geometry.coordinates.map(c => [c[1], c[0]]);
@@ -3025,5 +3258,3 @@
 </body>
 </html>
 ```
-
-
